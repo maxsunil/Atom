@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Molecular Visualizer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #050508;
+            color: #e0e0e0;
+            overflow: hidden;
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #canvas-container {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 1;
+        }
+
+        /* --- UI Panels --- */
+        .ui-panel {
+            position: fixed;
+            z-index: 100;
+            background: rgba(10, 12, 18, 0.95);
+            border: 1px solid rgba(0, 220, 180, 0.25);
+            border-radius: 12px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+            transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+
+        /* Header */
+        .header-panel {
+            top: 10px; left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            text-align: center;
+            z-index: 150; /* Above panels */
+        }
+        .header-panel h1 {
+            font-size: 1.1rem; font-weight: 300; letter-spacing: 2px;
+            background: linear-gradient(90deg, #00dcb4, #00f0ff, #00dcb4);
+            background-size: 200% 100%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shimmer 3s linear infinite;
+        }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+        /* Control Panel (Left) */
+        .control-panel {
+            top: 80px; left: 20px;
+            padding: 20px;
+            width: 300px;
+            max-height: calc(100vh - 100px);
+            overflow-y: auto;
+        }
+        
+        /* Info Panel (Right) */
+        .info-panel {
+            top: 80px; right: 20px;
+            padding: 20px;
+            width: 320px;
+            max-height: calc(100vh - 100px);
+            overflow-y: auto;
+        }
+
+        /* Mobile Toggle Buttons */
+        .mobile-toggle {
+            display: none; /* Hidden on desktop */
+            position: fixed;
+            top: 20px;
+            z-index: 200;
+            background: rgba(10, 12, 18, 0.9);
+            border: 1px solid rgba(0, 220, 180, 0.4);
+            color: #00dcb4;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+        #toggle-controls-btn { left: 20px; }
+        #toggle-info-btn { right: 20px; }
+
+        /* Mobile Specific Styles */
+        @media (max-width: 900px) {
+            .header-panel h1 { font-size: 0.9rem; letter-spacing: 1px; }
+            
+            .mobile-toggle { display: block; }
+
+            .control-panel {
+                top: 70px; left: 10px;
+                width: calc(100% - 20px);
+                max-height: 70vh;
+                transform: translateX(-120%); /* Hidden by default */
+                opacity: 0;
+            }
+            .control-panel.visible {
+                transform: translateX(0);
+                opacity: 1;
+            }
+
+            .info-panel {
+                top: 70px; right: 10px;
+                width: calc(100% - 20px);
+                max-height: 60vh;
+                transform: translateX(120%); /* Hidden by default */
+                opacity: 0;
+            }
+            .info-panel.visible {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            
+            .ui-panel {
+                -webkit-overflow-scrolling: touch;
+            }
+        }
+
+        /* Content Styles */
+        .control-group { margin-bottom: 18px; }
+        .control-label {
+            display: block;
+            font-size: 0.7rem; text-transform: uppercase; letter-spacing: 2px;
+            color: #00dcb4; margin-bottom: 8px; font-weight: 500;
+        }
+        select, input[type="text"] {
+            width: 100%; padding: 12px 15px;
+            background: rgba(0, 220, 180, 0.06);
+            border: 1px solid rgba(0, 220, 180, 0.25);
+            border-radius: 8px; color: #fff;
+            font-size: 1rem; /* Prevent zoom on iOS */
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Consolas', monospace;
+        }
+        select:hover, input[type="text"]:hover { border-color: rgba(0, 220, 180, 0.5); }
+        select:focus, input[type="text"]:focus { outline: none; border-color: #00dcb4; box-shadow: 0 0 20px rgba(0, 220, 180, 0.25); }
+        input[type="text"]::placeholder { color: rgba(255, 255, 255, 0.35); }
+        
+        .btn-row { display: flex; gap: 10px; }
+        .btn {
+            flex: 1; padding: 12px 15px;
+            border: 1px solid rgba(0, 220, 180, 0.35);
+            border-radius: 8px; background: rgba(0, 220, 180, 0.08);
+            color: #00dcb4; font-size: 0.85rem; font-weight: 500;
+            cursor: pointer; transition: all 0.2s ease;
+            text-transform: uppercase; letter-spacing: 1px;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn.active { background: linear-gradient(135deg, #00dcb4, #00a090); color: #050508; border-color: transparent; font-weight: 600; }
+        .btn-generate { background: linear-gradient(135deg, rgba(255, 140, 60, 0.15), rgba(255, 180, 100, 0.15)); border-color: rgba(255, 160, 80, 0.4); color: #ffa050; }
+
+        .info-section { margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid rgba(0, 220, 180, 0.15); }
+        .info-section:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+        .info-section h3 { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 2px; color: #00dcb4; margin-bottom: 12px; }
+        
+        .molecule-name { font-size: 1.3rem; font-weight: 300; color: #fff; margin-bottom: 5px; }
+        .molecule-formula { font-size: 1.1rem; color: #00f0ff; font-family: 'Consolas', monospace; }
+        .molecule-weight { font-size: 0.85rem; color: rgba(255, 255, 255, 0.5); margin-top: 5px; }
+
+        .atom-info { background: rgba(0, 220, 180, 0.06); border-radius: 10px; padding: 15px; display: none; }
+        .atom-info.visible { display: block; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .atom-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .atom-badge { width: 45px; height: 45px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: bold; color: #fff; }
+        .atom-name { font-size: 1.1rem; color: #fff; }
+        .atom-details { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .detail-item { background: rgba(0, 0, 0, 0.3); padding: 8px 10px; border-radius: 6px; }
+        .detail-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 1px; color: rgba(255, 255, 255, 0.5); }
+        .detail-value { font-size: 0.95rem; color: #00f0ff; margin-top: 2px; }
+        
+        .bond-list { margin-top: 12px; }
+        .bond-title { font-size: 0.75rem; color: rgba(255, 255, 255, 0.6); margin-bottom: 8px; }
+        .bond-item { display: inline-block; background: rgba(255, 160, 80, 0.15); border: 1px solid rgba(255, 160, 80, 0.3); border-radius: 4px; padding: 4px 8px; margin: 2px; font-size: 0.8rem; color: #ffa050; }
+
+        .checkbox-group { display: flex; align-items: center; gap: 10px; }
+        .checkbox-group input[type="checkbox"] { width: 20px; height: 20px; accent-color: #00dcb4; cursor: pointer; }
+        .checkbox-group label { font-size: 0.9rem; cursor: pointer; }
+
+        .stats-bar { position: fixed; bottom: 20px; left: 20px; z-index: 100; display: flex; gap: 12px; }
+        .stat-item { background: rgba(10, 12, 18, 0.9); border: 1px solid rgba(0, 220, 180, 0.2); border-radius: 8px; padding: 10px 16px; }
+        .stat-value { color: #00f0ff; font-weight: 600; font-size: 1.2rem; }
+        .stat-label { color: rgba(255, 255, 255, 0.4); text-transform: uppercase; letter-spacing: 1px; font-size: 0.6rem; }
+
+        .error-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 200; padding: 25px 30px; width: 90%; max-width: 400px; display: none; }
+        .error-panel.visible { display: block; }
+        .error-title { color: #ff5050; font-size: 1rem; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+        .error-title::before { content: '!'; width: 24px; height: 24px; background: rgba(255, 80, 80, 0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        .error-message { color: rgba(255, 255, 255, 0.7); font-size: 0.9rem; line-height: 1.5; }
+        .error-close { margin-top: 15px; padding: 8px 20px; background: rgba(255, 80, 80, 0.2); border: 1px solid rgba(255, 80, 80, 0.4); border-radius: 6px; color: #ff5050; cursor: pointer; width: 100%; }
+
+        .tooltip { position: fixed; z-index: 200; background: rgba(0, 0, 0, 0.95); border: 1px solid #00dcb4; border-radius: 6px; padding: 10px 14px; font-size: 0.85rem; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; }
+        .tooltip.visible { opacity: 1; }
+        
+        .loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(5, 5, 8, 0.95); z-index: 300; display: none; align-items: center; justify-content: center; flex-direction: column; }
+        .loading-overlay.visible { display: flex; }
+        .loading-spinner { width: 50px; height: 50px; border: 3px solid rgba(0, 220, 180, 0.2); border-top-color: #00dcb4; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { margin-top: 15px; color: #00dcb4; font-size: 0.9rem; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); }
+        ::-webkit-scrollbar-thumb { background: rgba(0, 220, 180, 0.3); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <!-- Mobile Toggles -->
+    <button class="mobile-toggle" id="toggle-controls-btn">Menu</button>
+    <button class="mobile-toggle" id="toggle-info-btn">Info</button>
+
+    <div class="ui-panel header-panel"><h1>MOLECULAR STRUCTURE VISUALIZER</h1></div>
+
+    <div class="ui-panel control-panel" id="control-panel">
+        <div class="control-group">
+            <label class="control-label">Preset Molecules</label>
+            <select id="molecule-select">
+                <optgroup label="Simple Molecules">
+                    <option value="H2O">Water (H2O)</option>
+                    <option value="CO2">Carbon Dioxide (CO2)</option>
+                    <option value="NH3">Ammonia (NH3)</option>
+                    <option value="CH4">Methane (CH4)</option>
+                    <option value="H2O2">Hydrogen Peroxide (H2O2)</option>
+                </optgroup>
+                <optgroup label="Acids & Oxides">
+                    <option value="H2SO4" selected>Sulfuric Acid (H2SO4)</option>
+                    <option value="HNO3">Nitric Acid (HNO3)</option>
+                    <option value="H3PO4">Phosphoric Acid (H3PO4)</option>
+                    <option value="SO2">Sulfur Dioxide (SO2)</option>
+                </optgroup>
+                <optgroup label="Organic Molecules">
+                    <option value="C2H6">Ethane (C2H6)</option>
+                    <option value="C2H4">Ethene (C2H4)</option>
+                    <option value="C2H2">Ethyne (C2H2)</option>
+                    <option value="C6H6">Benzene (C6H6)</option>
+                    <option value="C2H5OH">Ethanol (C2H5OH)</option>
+                </optgroup>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label class="control-label">Display Mode</label>
+            <div class="btn-row">
+                <button class="btn active" id="btn-ballstick">Ball & Stick</button>
+                <button class="btn" id="btn-spacefill">Space Fill</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="checkbox-group">
+                <input type="checkbox" id="auto-rotate" checked>
+                <label for="auto-rotate">Auto Rotation</label>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <label class="control-label">Custom Formula</label>
+            <input type="text" id="custom-formula" placeholder="Enter formula (e.g., H2SO4)">
+        </div>
+
+        <div class="control-group">
+            <button class="btn btn-generate" id="btn-generate">Generate Molecule</button>
+        </div>
+    </div>
+
+    <div class="ui-panel info-panel" id="info-panel">
+        <div class="info-section">
+            <h3>Molecule Information</h3>
+            <div class="molecule-name" id="mol-name">Sulfuric Acid</div>
+            <div class="molecule-formula" id="mol-formula">H₂SO₄</div>
+            <div class="molecule-weight" id="mol-weight">Molecular Weight: 98.079 g/mol</div>
+        </div>
+
+        <div class="info-section">
+            <h3>Selected Atom</h3>
+            <div class="atom-info" id="atom-info">
+                <div class="atom-header">
+                    <div class="atom-badge" id="atom-badge">S</div>
+                    <div class="atom-name" id="atom-name">Sulfur</div>
+                </div>
+                <div class="atom-details">
+                    <div class="detail-item"><div class="detail-label">Atomic #</div><div class="detail-value" id="atom-number">16</div></div>
+                    <div class="detail-item"><div class="detail-label">Mass</div><div class="detail-value" id="atom-mass">32.065 u</div></div>
+                    <div class="detail-item"><div class="detail-label">Valency</div><div class="detail-value" id="atom-valency">6</div></div>
+                    <div class="detail-item"><div class="detail-label">Hybrid</div><div class="detail-value" id="atom-hybrid">sp³</div></div>
+                    <div class="detail-item"><div class="detail-label">Bonds</div><div class="detail-value" id="atom-bonds">4</div></div>
+                    <div class="detail-item"><div class="detail-label">Lone Pairs</div><div class="detail-value" id="atom-lonepairs">0</div></div>
+                </div>
+                <div class="bond-list" id="bond-list"></div>
+            </div>
+        </div>
+
+        <div class="info-section">
+            <h3>Geometry Info</h3>
+            <div class="atom-details">
+                <div class="detail-item"><div class="detail-label">Shape</div><div class="detail-value" id="mol-shape">Tetrahedral</div></div>
+                <div class="detail-item"><div class="detail-label">Point Group</div><div class="detail-value" id="mol-pointgroup">C2v</div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="stats-bar">
+        <div class="stat-item"><div class="stat-value" id="stat-atoms">0</div><div class="stat-label">Atoms</div></div>
+        <div class="stat-item"><div class="stat-value" id="stat-bonds">0</div><div class="stat-label">Bonds</div></div>
+    </div>
+
+    <div class="ui-panel error-panel" id="error-panel">
+        <div class="error-title">Structure Error</div>
+        <div class="error-message" id="error-message"></div>
+        <button class="error-close" id="error-close">Dismiss</button>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <div class="loading-overlay" id="loading-overlay">
+        <div class="loading-spinner"></div>
+        <div class="loading-text">Generating structure...</div>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ============================================
+        // CHEMISTRY ENGINE
+        // ============================================
+
+        const ELEMENTS = {
+            H:  { name: 'Hydrogen',   number: 1,  mass: 1.008,  color: 0xffffff, radius: 0.31, vdwRadius: 1.20, valency: 1,  electronegativity: 2.20, group: 1 },
+            He: { name: 'Helium',     number: 2,  mass: 4.003,  color: 0xd9ffff, radius: 0.28, vdwRadius: 1.40, valency: 0,  electronegativity: 0,    group: 18 },
+            B:  { name: 'Boron',      number: 5,  mass: 10.81,  color: 0xffb5b5, radius: 0.84, vdwRadius: 1.92, valency: 3,  electronegativity: 2.04, group: 13 },
+            C:  { name: 'Carbon',     number: 6,  mass: 12.011, color: 0x505050, radius: 0.76, vdwRadius: 1.70, valency: 4,  electronegativity: 2.55, group: 14 },
+            N:  { name: 'Nitrogen',   number: 7,  mass: 14.007, color: 0x3050f8, radius: 0.71, vdwRadius: 1.55, valency: 3,  electronegativity: 3.04, group: 15 },
+            O:  { name: 'Oxygen',     number: 8,  mass: 15.999, color: 0xff0d0d, radius: 0.66, vdwRadius: 1.52, valency: 2,  electronegativity: 3.44, group: 16 },
+            F:  { name: 'Fluorine',   number: 9,  mass: 18.998, color: 0x90e050, radius: 0.57, vdwRadius: 1.47, valency: 1,  electronegativity: 3.98, group: 17 },
+            P:  { name: 'Phosphorus', number: 15, mass: 30.974, color: 0xff8000, radius: 1.07, vdwRadius: 1.80, valency: 5,  electronegativity: 2.19, group: 15 },
+            S:  { name: 'Sulfur',     number: 16, mass: 32.065, color: 0xffff30, radius: 1.05, vdwRadius: 1.80, valency: 6,  electronegativity: 2.58, group: 16 },
+            Cl: { name: 'Chlorine',   number: 17, mass: 35.453, color: 0x1ff01f, radius: 1.02, vdwRadius: 1.75, valency: 1,  electronegativity: 3.16, group: 17 },
+            Br: { name: 'Bromine',    number: 35, mass: 79.904, color: 0xa62929, radius: 1.20, vdwRadius: 1.85, valency: 1,  electronegativity: 2.96, group: 17 },
+            I:  { name: 'Iodine',     number: 53, mass: 126.90, color: 0x940094, radius: 1.39, vdwRadius: 1.98, valency: 1,  electronegativity: 2.66, group: 17 }
+        };
+
+        const VSEPR_GEOMETRIES = {
+            2: { name: 'Linear', positions: [[0, 0, 1], [0, 0, -1]] },
+            3: { name: 'Trigonal Planar', positions: [[0, 0, 1], [0.943, 0, -0.333], [-0.943, 0, -0.333]] },
+            4: { name: 'Tetrahedral', positions: [[0, 0, 1], [0.943, 0, -0.333], [-0.471, 0.816, -0.333], [-0.471, -0.816, -0.333]] },
+            5: { name: 'Trigonal Bipyramidal', positions: [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-0.5, 0.866, 0], [-0.5, -0.816, 0]] },
+            6: { name: 'Octahedral', positions: [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]] }
+        };
+
+        // ============================================
+        // ROBUST BONDING ENGINE
+        // ============================================
+        
+        class BondingEngine {
+            constructor(atoms) {
+                this.atoms = atoms; 
+                this.bonds = [];    
+                this.graph = new Map(); 
+                this.valencyMap = new Map(); 
+                
+                atoms.forEach((_, i) => {
+                    this.graph.set(i, []);
+                    this.valencyMap.set(i, 0);
+                });
+            }
+
+            generate() {
+                try {
+                    this._buildSkeleton();
+                    let terminalValency = 0;
+                    const terminalElements = ['H', 'F', 'Cl', 'Br', 'I'];
+                    this.atoms.forEach((a, i) => {
+                        if(terminalElements.includes(a.element)) terminalValency += this._getMaxValency(i);
+                    });
+                    
+                    this._optimizeBonds(terminalValency);
+                    this._attachTerminals();
+                    this._validate();
+                    
+                    return { 
+                        valid: true, 
+                        bonds: this.bonds, 
+                        graph: {
+                            getConns: (i) => this.graph.get(i) || [],
+                            getBondOrderSum: (i) => this.valencyMap.get(i)
+                        }
+                    };
+                } catch (e) {
+                    return { valid: false, error: e.message };
+                }
+            }
+
+            _getElement(index) { return ELEMENTS[this.atoms[index].element] || ELEMENTS.C; }
+            _getMaxValency(index) { return this._getElement(index).valency; }
+            _getRemValency(index) { return this._getMaxValency(index) - this.valencyMap.get(index); }
+
+            _addBond(i, j, order = 1) {
+                if (i === j) return;
+                const exists = this.bonds.some(b => (b.start === i && b.end === j) || (b.start === j && b.end === i));
+                if (exists) return;
+
+                this.bonds.push({ start: i, end: j, order });
+                this.graph.get(i).push({ atom: j, order });
+                this.graph.get(j).push({ atom: i, order });
+                this.valencyMap.set(i, this.valencyMap.get(i) + order);
+                this.valencyMap.set(j, this.valencyMap.get(j) + order);
+            }
+
+            _canIncreaseBond(i, j) {
+                if (this._getRemValency(i) < 1 || this._getRemValency(j) < 1) return false;
+                const elI = this.atoms[i].element;
+                const elJ = this.atoms[j].element;
+                const noMultiple = ['H', 'F', 'Cl', 'Br', 'I'];
+                if (noMultiple.includes(elI) || noMultiple.includes(elJ)) return false;
+
+                const bond = this.bonds.find(b => (b.start === i && b.end === j) || (b.start === j && b.end === i));
+                if (!bond || bond.order >= 3) return false;
+
+                return true;
+            }
+
+            _increaseBond(i, j) {
+                const bond = this.bonds.find(b => (b.start === i && b.end === j) || (b.start === j && b.end === i));
+                if (bond) {
+                    bond.order++;
+                    const connI = this.graph.get(i).find(c => c.atom === j);
+                    const connJ = this.graph.get(j).find(c => c.atom === i);
+                    if (connI) connI.order++;
+                    if (connJ) connJ.order++;
+                    this.valencyMap.set(i, this.valencyMap.get(i) + 1);
+                    this.valencyMap.set(j, this.valencyMap.get(j) + 1);
+                }
+            }
+
+            _buildSkeleton() {
+                const indices = { central: [], heavy: [], terminal: [] };
+                const terminalElements = ['H', 'F', 'Cl', 'Br', 'I'];
+
+                this.atoms.forEach((a, i) => {
+                    if (terminalElements.includes(a.element)) indices.terminal.push(i);
+                    else indices.heavy.push(i);
+                });
+
+                indices.heavy.sort((a, b) => {
+                    const elA = this._getElement(a);
+                    const elB = this._getElement(b);
+                    const isCentA = ['S', 'P'].includes(this.atoms[a].element) ? 100 : 0;
+                    const isCentB = ['S', 'P'].includes(this.atoms[b].element) ? 100 : 0;
+                    return (isCentB - isCentA) || (elA.electronegativity - elB.electronegativity); 
+                });
+
+                if (indices.heavy.length === 0) {
+                    if (this.atoms.length === 2 && this._getMaxValency(0) > 0 && this._getMaxValency(1) > 0) this._addBond(0, 1, 1);
+                    return;
+                }
+
+                const center = indices.heavy[0];
+                indices.central.push(center);
+                const otherHeavy = indices.heavy.slice(1);
+
+                otherHeavy.sort((a, b) => {
+                    const isO_A = this.atoms[a].element === 'O' ? 1 : 0;
+                    const isO_B = this.atoms[b].element === 'O' ? 1 : 0;
+                    return isO_B - isO_A;
+                });
+
+                otherHeavy.forEach(idx => {
+                    if (this._getRemValency(center) > 0) this._addBond(center, idx, 1);
+                    else {
+                        const openHeavy = indices.heavy.find(h => this._getRemValency(h) > 0);
+                        if (openHeavy !== undefined) this._addBond(openHeavy, idx, 1);
+                    }
+                });
+            }
+
+            _optimizeBonds(slotsNeeded) {
+                let changed = true;
+                let iterations = 0;
+                let totalHeavyCapacity = 0;
+                const terminalElements = ['H', 'F', 'Cl', 'Br', 'I'];
+                this.atoms.forEach((a, i) => {
+                    if(!terminalElements.includes(a.element)) totalHeavyCapacity += this._getMaxValency(i);
+                });
+
+                while (changed && iterations < 100) {
+                    changed = false;
+                    iterations++;
+
+                    for (let i = 0; i < this.atoms.length; i++) {
+                        if (this._getRemValency(i) <= 0) continue;
+                        const neighbors = this.graph.get(i);
+                        for (const n of neighbors) {
+                            if (this._canIncreaseBond(i, n.atom)) {
+                                let currentUsed = 0;
+                                this.valencyMap.forEach(v => currentUsed += v);
+                                if (currentUsed + 2 > totalHeavyCapacity - slotsNeeded) continue;
+
+                                const isCentral = ['C', 'S', 'P'].includes(this.atoms[i].element);
+                                const isO = this.atoms[n.atom].element === 'O';
+                                
+                                if (isCentral && isO) {
+                                    this._increaseBond(i, n.atom);
+                                    changed = true;
+                                    break;
+                                }
+                                
+                                const pair = [this.atoms[i].element, this.atoms[n.atom].element].sort().join('-');
+                                const allowedDoubles = ['C-C', 'C-N', 'C-O', 'N-O', 'S-O', 'P-O'];
+                                
+                                if (allowedDoubles.includes(pair)) {
+                                    if (this.atoms[n.atom].element === 'O' && this._getRemValency(n.atom) > 0) {
+                                        this._increaseBond(i, n.atom);
+                                        changed = true;
+                                        break;
+                                    }
+                                    if (this._getRemValency(i) > 0 && this._getRemValency(n.atom) > 0) {
+                                         this._increaseBond(i, n.atom);
+                                         changed = true;
+                                         break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            _attachTerminals() {
+                const terminalElements = ['H', 'F', 'Cl', 'Br', 'I'];
+                const terminals = [];
+                this.atoms.forEach((a, i) => {
+                    if (terminalElements.includes(a.element)) terminals.push(i);
+                });
+
+                const findTarget = (termIdx) => {
+                    const termEl = this.atoms[termIdx].element;
+                    let candidates = [];
+                    for (let i = 0; i < this.atoms.length; i++) {
+                        if (!terminalElements.includes(this.atoms[i].element) && this._getRemValency(i) > 0) candidates.push(i);
+                    }
+                    if (candidates.length === 0) return -1;
+
+                    if (termEl === 'H') {
+                        candidates.sort((a, b) => this._getElement(b).electronegativity - this._getElement(a).electronegativity);
+                    } else {
+                        candidates.sort((a, b) => this._getElement(a).electronegativity - this._getElement(b).electronegativity);
+                    }
+                    return candidates[0];
+                };
+
+                terminals.forEach(tIdx => {
+                    const target = findTarget(tIdx);
+                    if (target !== -1) this._addBond(target, tIdx, 1);
+                });
+            }
+
+            _validate() {
+                for (let i = 0; i < this.atoms.length; i++) {
+                    if (this._getRemValency(i) < 0) throw new Error(`Valency exceeded at ${this.atoms[i].element}`);
+                }
+                if (this.atoms.length > 1) {
+                    const visited = new Set();
+                    const stack = [0];
+                    while (stack.length > 0) {
+                        const curr = stack.pop();
+                        if (visited.has(curr)) continue;
+                        visited.add(curr);
+                        this.graph.get(curr).forEach(n => stack.push(n.atom));
+                    }
+                    if (visited.size < this.atoms.length) throw new Error("Disconnected fragments detected.");
+                }
+            }
+        }
+
+        // ============================================
+        // PARSING & GEOMETRY
+        // ============================================
+        
+        class FormulaParser {
+            static parse(formula) {
+                const atoms = {};
+                const regex = /([A-Z][a-z]?)(\d*)/g;
+                let match;
+                while ((match = regex.exec(formula)) !== null) {
+                    if (match[1] && ELEMENTS[match[1]]) {
+                        const count = parseInt(match[2]) || 1;
+                        atoms[match[1]] = (atoms[match[1]] || 0) + count;
+                    } else if (match[1]) return { valid: false, error: `Unknown element: ${match[1]}` };
+                }
+                return Object.keys(atoms).length > 0 ? { valid: true, atoms } : { valid: false, error: 'Invalid formula' };
+            }
+            static format(f) { return f.replace(/(\d+)/g, m => m.split('').map(d => '₀₁₂₃₄₅₆₇₈₉'[d]).join('')); }
+        }
+
+        class GeometryGenerator {
+            constructor(atoms, bonds, graph) {
+                this.atoms = atoms;
+                this.bonds = bonds;
+                this.graph = graph;
+                this.positions = new Array(atoms.length).fill(null);
+                this.atomInfo = new Map();
+            }
+
+            generate() {
+                if(this.atoms.length === 0) return [];
+                if(this.atoms.length === 1) return [[0,0,0]];
+                
+                let center = 0, maxScore = -1;
+                this.atoms.forEach((a, i) => {
+                    let score = this.graph.getConns(i).length + (a.element !== 'H' ? 10 : 0);
+                    if(score > maxScore) { maxScore = score; center = i; }
+                });
+
+                this.positions[center] = [0,0,0];
+                this.placeAtoms(center);
+                this.optimizePositions();
+                return this.positions;
+            }
+
+            placeAtoms(start) {
+                const placed = new Set([start]);
+                const queue = [start];
+
+                while(queue.length > 0) {
+                    const parent = queue.shift();
+                    const neighbors = this.graph.getConns(parent);
+                    const sn = this.calcStericNumber(parent);
+                    const geo = VSEPR_GEOMETRIES[Math.min(sn, 6)];
+                    
+                    let posIdx = 0;
+                    for(let n of neighbors) {
+                        if(!placed.has(n.atom)) {
+                            if(posIdx < geo.positions.length) {
+                                const r1 = ELEMENTS[this.atoms[parent].element].radius;
+                                const r2 = ELEMENTS[this.atoms[n.atom].element].radius;
+                                const dist = (r1 + r2) * 1.5; 
+                                const pos = geo.positions[posIdx];
+                                const pPos = this.positions[parent];
+                                
+                                this.positions[n.atom] = [
+                                    pPos[0] + pos[0] * dist,
+                                    pPos[1] + pos[1] * dist,
+                                    pPos[2] + pos[2] * dist
+                                ];
+                                
+                                placed.add(n.atom);
+                                queue.push(n.atom);
+                                posIdx++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            calcStericNumber(i) {
+                const conns = this.graph.getConns(i);
+                const bondSum = conns.reduce((s, c) => s + c.order, 0);
+                const el = ELEMENTS[this.atoms[i].element];
+                const lonePairs = Math.max(0, Math.floor((el.valency - bondSum)/2));
+                const sn = conns.length + lonePairs;
+                this.atomInfo.set(i, {
+                    stericNumber: sn,
+                    lonePairs: lonePairs,
+                    bondCount: conns.length,
+                    hybridization: ['', 's', 'sp', 'sp²', 'sp³', 'sp³d', 'sp³d²'][sn] || 'sp³'
+                });
+                return sn;
+            }
+
+            optimizePositions() {
+                for(let k=0; k<30; k++) {
+                    for(let i=0; i<this.atoms.length; i++) {
+                        if(!this.positions[i]) continue;
+                        for(let j=i+1; j<this.atoms.length; j++) {
+                            if(!this.positions[j]) continue;
+                            const isBonded = this.bonds.some(b => (b.start===i && b.end===j) || (b.start===j && b.end===i));
+                            if(isBonded) continue;
+                            const p1 = this.positions[i];
+                            const p2 = this.positions[j];
+                            const dx = p2[0]-p1[0], dy = p2[1]-p1[1], dz = p2[2]-p1[2];
+                            const dist = Math.sqrt(dx*dx+dy*dy+dz*dz);
+                            if(dist < 1.2 && dist > 0) {
+                                const push = (1.2 - dist) / dist * 0.1;
+                                p1[0] -= dx*push; p1[1] -= dy*push; p1[2] -= dz*push;
+                                p2[0] += dx*push; p2[1] += dy*push; p2[2] += dz*push;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ============================================
+        // MOLECULE GENERATOR
+        // ============================================
+        
+        class MoleculeGenerator {
+            static fromFormula(formula) {
+                const parsed = FormulaParser.parse(formula);
+                if(!parsed.valid) return {valid: false, error: parsed.error};
+
+                const atoms = [];
+                Object.entries(parsed.atoms).forEach(([el, count]) => {
+                    for(let i=0; i<count; i++) atoms.push({element: el});
+                });
+
+                const engine = new BondingEngine(atoms);
+                const result = engine.generate();
+                if(!result.valid) return {valid: false, error: result.error};
+
+                const geoGen = new GeometryGenerator(atoms, result.bonds, result.graph);
+                const positions = geoGen.generate();
+
+                let mw = 0;
+                Object.entries(parsed.atoms).forEach(([el, c]) => mw += ELEMENTS[el].mass * c);
+
+                return {
+                    valid: true,
+                    molecule: {
+                        name: this.getName(formula),
+                        formula: formula,
+                        displayFormula: FormulaParser.format(formula),
+                        atoms: atoms.map((a, i) => ({element: a.element, position: positions[i]})),
+                        bonds: result.bonds,
+                        molecularWeight: mw,
+                        atomInfo: geoGen.atomInfo,
+                        graph: result.graph
+                    }
+                };
+            }
+            static getName(f) {
+                const n = { H2O: 'Water', H2O2: 'Hydrogen Peroxide', H2SO4: 'Sulfuric Acid', HNO3: 'Nitric Acid', CO2: 'Carbon Dioxide', NH3: 'Ammonia', CH4: 'Methane', C2H5OH: 'Ethanol', H3PO4: 'Phosphoric Acid' };
+                return n[f] || 'Custom Molecule';
+            }
+        }
+
+        // ============================================
+        // THREE.JS VISUALIZATION
+        // ============================================
+        
+        let scene, camera, renderer, controls;
+        let moleculeGroup = null;
+        let atomMeshes = [];
+        let currentMolecule = null;
+        let displayMode = 'ballstick';
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let selectedAtom = null, hoveredAtom = null;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050508);
+            
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 0, 15);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = true;
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+            const dl = new THREE.DirectionalLight(0xffffff, 0.8);
+            dl.position.set(10, 10, 10);
+            scene.add(dl);
+
+            createParticleBackground();
+            loadMolecule('H2SO4');
+            setupEvents();
+            animate();
+        }
+
+        function createParticleBackground() {
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(300 * 3);
+            for(let i=0; i<300; i++) pos[i*3] = (Math.random()-0.5)*80, pos[i*3+1] = (Math.random()-0.5)*80, pos[i*3+2] = (Math.random()-0.5)*80;
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x00dcb4, size: 0.1, transparent: true, opacity: 0.3 })));
+        }
+
+        function loadMolecule(formula) {
+            showLoading(true);
+            setTimeout(() => {
+                const res = MoleculeGenerator.fromFormula(formula);
+                showLoading(false);
+                if (!res.valid) { showError(res.error); return; }
+                currentMolecule = res.molecule;
+                buildMesh(res.molecule);
+                updateUI(res.molecule);
+            }, 10);
+        }
+
+        function buildMesh(data) {
+            if (moleculeGroup) scene.remove(moleculeGroup);
+            moleculeGroup = new THREE.Group();
+            atomMeshes = [];
+
+            data.atoms.forEach((atom, i) => {
+                const el = ELEMENTS[atom.element] || ELEMENTS.C;
+                const r = displayMode === 'ballstick' ? 0.35 : el.vdwRadius * 0.5;
+                const geo = new THREE.SphereGeometry(r, 32, 32);
+                const mat = new THREE.MeshPhongMaterial({ color: el.color, shininess: 100 });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(...atom.position);
+                mesh.userData = { type: 'atom', index: i, element: atom.element, elementData: el, atomInfo: data.atomInfo.get(i) };
+                moleculeGroup.add(mesh);
+                atomMeshes.push(mesh);
+            });
+
+            data.bonds.forEach(bond => {
+                const startV = new THREE.Vector3(...data.atoms[bond.start].position);
+                const endV = new THREE.Vector3(...data.atoms[bond.end].position);
+                
+                const dir = new THREE.Vector3().subVectors(endV, startV);
+                const len = dir.length();
+                const bondRadius = displayMode === 'ballstick' ? 0.035 : 0.02;
+                
+                const center = startV.clone().add(endV).multiplyScalar(0.5);
+
+                let perp = new THREE.Vector3(0, 1, 0);
+                if (Math.abs(dir.clone().normalize().dot(perp)) > 0.99) {
+                    perp.set(1, 0, 0);
+                }
+                perp.crossVectors(dir, perp).normalize();
+
+                const separation = 0.12; 
+
+                for (let k = 0; k < bond.order; k++) {
+                    const geo = new THREE.CylinderGeometry(bondRadius, bondRadius, len, 12);
+                    const mat = new THREE.MeshPhongMaterial({ color: 0x888888, shininess: 30 });
+                    const mesh = new THREE.Mesh(geo, mat);
+                    
+                    const offsetFactor = (k - (bond.order - 1) / 2);
+                    const pos = center.clone();
+                    
+                    if (bond.order > 1) {
+                        pos.add(perp.clone().multiplyScalar(offsetFactor * separation));
+                    }
+                    
+                    mesh.position.copy(pos);
+                    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+                    moleculeGroup.add(mesh);
+                }
+            });
+
+            const box = new THREE.Box3().setFromObject(moleculeGroup);
+            const center = box.getCenter(new THREE.Vector3());
+            moleculeGroup.position.sub(center);
+            scene.add(moleculeGroup);
+
+            document.getElementById('stat-atoms').textContent = data.atoms.length;
+            document.getElementById('stat-bonds').textContent = data.bonds.length;
+            
+            const size = box.getSize(new THREE.Vector3()).length();
+            camera.position.setLength(size * 1.2 + 8);
+        }
+
+        function updateUI(data) {
+            document.getElementById('mol-name').textContent = data.name;
+            document.getElementById('mol-formula').textContent = data.displayFormula;
+            document.getElementById('mol-weight').textContent = `Molecular Weight: ${data.molecularWeight.toFixed(3)} g/mol`;
+            document.getElementById('atom-info').classList.remove('visible');
+        }
+
+        function showError(msg) {
+            document.getElementById('error-message').textContent = msg;
+            document.getElementById('error-panel').classList.add('visible');
+        }
+        function showLoading(show) { document.getElementById('loading-overlay').classList.toggle('visible', show); }
+
+        // --- Mobile UI Logic ---
+        function closeAllPanels() {
+            document.getElementById('control-panel').classList.remove('visible');
+            document.getElementById('info-panel').classList.remove('visible');
+        }
+
+        function setupEvents() {
+            // Mobile toggles
+            document.getElementById('toggle-controls-btn').addEventListener('click', () => {
+                const cp = document.getElementById('control-panel');
+                const ip = document.getElementById('info-panel');
+                ip.classList.remove('visible'); // Close other panel
+                cp.classList.toggle('visible');
+            });
+
+            document.getElementById('toggle-info-btn').addEventListener('click', () => {
+                const cp = document.getElementById('control-panel');
+                const ip = document.getElementById('info-panel');
+                cp.classList.remove('visible'); // Close other panel
+                ip.classList.toggle('visible');
+            });
+
+            // Close panels when clicking on canvas (mobile)
+            renderer.domElement.addEventListener('click', (e) => {
+                // Only close if not touching an atom
+                if(window.innerWidth <= 900) {
+                    // check if we actually clicked an atom
+                    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                    mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                    raycaster.setFromCamera(mouse, camera);
+                    const hits = raycaster.intersectObjects(atomMeshes);
+                    if(hits.length === 0) closeAllPanels();
+                }
+            });
+
+            document.getElementById('molecule-select').addEventListener('change', e => { loadMolecule(e.target.value); closeAllPanels(); });
+            document.getElementById('btn-generate').addEventListener('click', () => {
+                const f = document.getElementById('custom-formula').value.trim();
+                if(f) { loadMolecule(f); closeAllPanels(); }
+            });
+            
+            document.getElementById('btn-ballstick').addEventListener('click', function() {
+                displayMode = 'ballstick'; this.classList.add('active'); 
+                document.getElementById('btn-spacefill').classList.remove('active');
+                if(currentMolecule) buildMesh(currentMolecule);
+            });
+            document.getElementById('btn-spacefill').addEventListener('click', function() {
+                displayMode = 'spacefill'; this.classList.add('active'); 
+                document.getElementById('btn-ballstick').classList.remove('active');
+                if(currentMolecule) buildMesh(currentMolecule);
+            });
+            
+            document.getElementById('auto-rotate').addEventListener('change', e => controls.autoRotate = e.target.checked);
+            document.getElementById('error-close').addEventListener('click', () => document.getElementById('error-panel').classList.remove('visible'));
+            
+            // Interaction
+            const moveHandler = (e) => {
+                const x = e.touches ? e.touches[0].clientX : e.clientX;
+                const y = e.touches ? e.touches[0].clientY : e.clientY;
+                mouse.x = (x / window.innerWidth) * 2 - 1;
+                mouse.y = -(y / window.innerHeight) * 2 + 1;
+            };
+
+            renderer.domElement.addEventListener('mousemove', moveHandler);
+            renderer.domElement.addEventListener('touchmove', moveHandler);
+            renderer.domElement.addEventListener('touchstart', moveHandler); // Update pos on touch start
+
+            renderer.domElement.addEventListener('mousemove', () => updateHover());
+            renderer.domElement.addEventListener('touchstart', () => {
+                // Slight delay to ensure position is updated
+                setTimeout(() => {
+                    updateHover();
+                    // If hovering, auto-select on mobile
+                    if(hoveredAtom) {
+                         if (selectedAtom) { selectedAtom.material.emissive.setHex(0x000000); selectedAtom.scale.setScalar(1); }
+                         selectedAtom = hoveredAtom;
+                         selectedAtom.material.emissive.setHex(0x003333);
+                         selectedAtom.scale.setScalar(1.2);
+                         updateAtomInfo(selectedAtom);
+                         // Open info panel on mobile
+                         if(window.innerWidth <= 900) {
+                            document.getElementById('control-panel').classList.remove('visible');
+                            document.getElementById('info-panel').classList.add('visible');
+                         }
+                    }
+                }, 50);
+            });
+            
+            renderer.domElement.addEventListener('click', () => {
+                if (hoveredAtom) {
+                    if (selectedAtom) { selectedAtom.material.emissive.setHex(0x000000); selectedAtom.scale.setScalar(1); }
+                    selectedAtom = hoveredAtom;
+                    selectedAtom.material.emissive.setHex(0x003333);
+                    selectedAtom.scale.setScalar(1.2);
+                    updateAtomInfo(selectedAtom);
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                if(window.innerWidth > 900) closeAllPanels(); // Reset panels on resize
+            });
+        }
+
+        function updateHover() {
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObjects(atomMeshes);
+            
+            if (hoveredAtom && hoveredAtom !== selectedAtom) {
+                hoveredAtom.material.emissive.setHex(0x000000);
+                hoveredAtom.scale.setScalar(1);
+            }
+            
+            const tt = document.getElementById('tooltip');
+            if (hits.length > 0) {
+                hoveredAtom = hits[0].object;
+                if (hoveredAtom !== selectedAtom) {
+                    hoveredAtom.material.emissive.setHex(0x222222);
+                    hoveredAtom.scale.setScalar(1.1);
+                }
+                const d = hoveredAtom.userData;
+                tt.innerHTML = `<strong>${d.elementData.name}</strong> (${d.element})`;
+                tt.style.left = mouse.x * window.innerWidth * 0.5 + window.innerWidth * 0.5 + 15 + 'px';
+                tt.style.top = -(mouse.y * window.innerHeight * 0.5 - window.innerHeight * 0.5) + 15 + 'px';
+                tt.classList.add('visible');
+            } else {
+                hoveredAtom = null;
+                tt.classList.remove('visible');
+            }
+        }
+
+        function updateAtomInfo(atom) {
+            const d = atom.userData;
+            const info = d.atomInfo || {};
+            document.getElementById('atom-info').classList.add('visible');
+            const badge = document.getElementById('atom-badge');
+            badge.style.background = '#' + d.elementData.color.toString(16).padStart(6, '0');
+            badge.textContent = d.element;
+            document.getElementById('atom-name').textContent = d.elementData.name;
+            document.getElementById('atom-number').textContent = d.elementData.number;
+            document.getElementById('atom-mass').textContent = d.elementData.mass.toFixed(3) + ' u';
+            document.getElementById('atom-valency').textContent = d.elementData.valency;
+            document.getElementById('atom-hybrid').textContent = info.hybridization || '-';
+            document.getElementById('atom-bonds').textContent = info.bondCount || '-';
+            document.getElementById('atom-lonepairs').textContent = info.lonePairs !== undefined ? info.lonePairs : '-';
+            
+            const bl = document.getElementById('bond-list');
+            bl.innerHTML = '';
+            if(currentMolecule) {
+                const bnds = currentMolecule.bonds.filter(b => b.start === d.index || b.end === d.index);
+                if (bnds.length > 0) {
+                    const title = document.createElement('div'); title.className='bond-title'; title.textContent='Connected to:';
+                    bl.appendChild(title);
+                    bnds.forEach(b => {
+                        const other = b.start === d.index ? b.end : b.start;
+                        const el = currentMolecule.atoms[other].element;
+                        const type = b.order === 1 ? 'single' : b.order === 2 ? 'double' : 'triple';
+                        const item = document.createElement('span'); item.className='bond-item'; item.textContent = `${el} (${type})`;
+                        bl.appendChild(item);
+                    });
+                }
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        init();
+    </script>
+</body>
+</html>
